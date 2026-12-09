@@ -1,0 +1,38 @@
+# macOS metadata
+.DS_Store
+
+# Python caches and build artifacts
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Virtual environments
+.venv/
+venv/
+env/
+.env/
+
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Downloaded data
+/data/
+/datasets/
+
+# Run outputs and checkpoints
+/runs/
+/outputs/
+/checkpoints/
+*.pt
+*.pth
+*.ckpt
