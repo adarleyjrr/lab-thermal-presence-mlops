@@ -44,3 +44,25 @@ thermal-presence-mlops/
 6. **GitHub Actions:** add CPU checks using tiny synthetic fixtures.
 
 Project packaging (`pyproject.toml`), model implementation, weights, datasets, Docker files, and CI configuration are deferred beyond this first pass.
+
+## Local development checks
+
+The data builder and tests use only the Python standard library. Development tooling
+uses a reusable, gitignored `.venv` with Ruff pinned in `requirements-dev.txt`:
+
+```sh
+make setup   # create .venv and install development tools
+make format  # fix imports and other safe lint fixes, then format Python files
+make check   # require clean lint, formatting, and all CPU tests
+```
+
+These commands use `.venv` directly; activation is optional. To use its interpreter
+for other commands, run `source .venv/bin/activate`, or replace `python3` with
+`.venv/bin/python`. Select `.venv/bin/python` in your editor as well.
+
+`ruff.toml` is shared by the command line and Ruff-aware editors. It enables core
+Python error checks, unused imports/variables, import sorting, and Bugbear checks;
+Ruff also handles formatting.
+
+Run `make check` before finishing each Python change, as required by `AGENTS.md`.
+This is a local gate; CI and branch-protection enforcement remain future work.
