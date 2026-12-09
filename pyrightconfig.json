@@ -1,0 +1,7 @@
+{
+  "typeCheckingMode": "basic",
+  "include": ["src", "tests"],
+  "extraPaths": ["src"],
+  "venvPath": ".",
+  "venv": ".venv"
+}

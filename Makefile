@@ -10,6 +10,7 @@ setup:
 check:
 	$(RUFF) check .
 	$(RUFF) format --check .
+	.venv/bin/basedpyright
 	PYTHONPATH=src $(PYTHON) -m unittest discover -s tests -v
 
 format:

@@ -2,7 +2,7 @@
 
 A PyTorch-only MLOps lab for binary person presence detection in thermal frames: predict whether a frame contains a person. The first model will train on a small, reproducible LTDv2 subset.
 
-The eventual workflow is **prepare data → train → evaluate → serve**. This initial scaffold contains documentation and placeholders only; no training or serving commands are implemented yet.
+The eventual workflow is **prepare data → train → evaluate → serve**. Local manifest preparation is implemented with the Python standard library. Training and serving remain placeholders.
 
 ## Repository structure
 
@@ -36,24 +36,24 @@ thermal-presence-mlops/
 
 ## Roadmap
 
-1. **Data preparation:** identify and record an LTDv2 revision, define binary presence labels, split by clip or date, and sample a small reproducible subset.
-2. **Training:** add project packaging and configuration, then implement a PyTorch baseline with reproducible runs and checkpoint output.
+1. **Data preparation — complete (manifest milestone):** pinned LTDv2 revision, binary presence labels with explicit annotation-completeness handling, deterministic group-disjoint splits, provenance metadata, synthetic CPU tests, and a local 60-frame manifest. Image bytes have not yet been retrieved or verified.
+2. **Training — planned:** retrieve and verify the selected images, add project packaging and configuration, then implement a PyTorch baseline with reproducible runs and checkpoint output.
 3. **Evaluation:** report binary classification metrics on held-out data and record the evaluation configuration and dataset revision.
 4. **Serving:** load a trained checkpoint and expose frame-level presence predictions.
 5. **Docker:** package the implemented workflow in a reproducible container.
 6. **GitHub Actions:** add CPU checks using tiny synthetic fixtures.
 
-Project packaging (`pyproject.toml`), model implementation, weights, datasets, Docker files, and CI configuration are deferred beyond this first pass.
+Project packaging (`pyproject.toml`), image retrieval, model implementation, weights, Docker files, and CI configuration are deferred beyond this first pass.
 
 ## Local development checks
 
 The data builder and tests use only the Python standard library. Development tooling
-uses a reusable, gitignored `.venv` with Ruff pinned in `requirements-dev.txt`:
+uses a reusable, gitignored `.venv` with Ruff and Basedpyright pinned in `requirements-dev.txt`:
 
 ```sh
 make setup   # create .venv and install development tools
 make format  # fix imports and other safe lint fixes, then format Python files
-make check   # require clean lint, formatting, and all CPU tests
+make check   # require clean lint, formatting, type checks, and all CPU tests
 ```
 
 These commands use `.venv` directly; activation is optional. To use its interpreter
@@ -64,5 +64,48 @@ for other commands, run `source .venv/bin/activate`, or replace `python3` with
 Python error checks, unused imports/variables, import sorting, and Bugbear checks;
 Ruff also handles formatting.
 
+`pyrightconfig.json` configures source discovery under `src/`, the local `.venv`,
+and Basedpyright's basic type-checking mode. Manifest records have explicit field
+types; raw JSON input and heterogeneous metadata remain dynamically typed and
+are checked at runtime where used.
+
 Run `make check` before finishing each Python change, as required by `AGENTS.md`.
 This is a local gate; CI and branch-protection enforcement remain future work.
+
+## LTDv2 dataset
+
+### Access and terms
+
+Verified 2026-12-09 against the [official card at the pinned revision](https://huggingface.co/datasets/vapaau/LTDv2/blob/4431e6229f60e934843f2780b4829ec6939f3b9b/README.md) and the Hugging Face dataset API: public, `gated: false`. Anonymous metadata, range reads, and annotation download succeeded; no account, token, or acceptance step was required. No credentials were used. `data/ltdv2/` was tested writable and is covered by `/data/` in `.gitignore`.
+
+LTDv2 is provided by Parola et al. under [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/), which permits this project’s noncommercial use. Source: [LTDv2 dataset](https://huggingface.co/datasets/vapaau/LTDv2); citation: [Parola et al., 2025](https://doi.org/10.36227/techrxiv.175339329.95323969/v1). This project derives binary person-presence labels and custom splits from the original annotations. When sharing dataset material, retain attribution, the license link and supplied notices, and identify changes.
+
+### Layout and annotation policy
+
+Pinned revision: `4431e6229f60e934843f2780b4829ec6939f3b9b`.
+The repository contains `data/Train.json` (1,007,584,332 bytes), `data/Valid.json` (133,998,185 bytes), `data/TestNoLabels.json` (33,284,258 bytes), and `data/frames.zip` (47,950,810,034 bytes). HTTP range reads work. Initial inspection used about 10 KB of annotation ranges, then downloaded only the 134 MB validation export; no images were downloaded. Full JSON is needed to reliably join image IDs to annotations, since they are separate arrays. A manifest can reference ZIP members without fetching image bytes; training will need those members extracted under the image root.
+
+The export is COCO-style: `images`, `annotations`, `categories`, `info`, `licenses`. Image records include integer `id`, `file_name`, capture timestamp, size and weather metadata. Boxes contain `image_id`, `category_id`, `[x,y,width,height]`, `area`, `id`, and tracking `uid`. Categories are background=0, **person=1**, bicycle=2, motorcycle=3, vehicle=4. Paths look like `frames/20200514/clip_21_2239/image_0015.jpg`; a clip key must include its date.
+
+The complete validation export has 43,850 images, 341,542 boxes, 176 dates, and 1,713 images with no person boxes. It contains **no zero-box images**. In COCO, an annotated empty image is an image record with no matching annotation rows, but this dataset has no explicit per-image completeness flag, and the public card does not explain empty-frame policy. Thus absence alone is not proof of a negative. The CLI defaults to excluding frames without proven person presence unless completeness is explicit. `--assume-complete` asserts that the supplied labeled export is exhaustive; this is an explicit, recorded assumption for the local validation-derived demonstration, not a verified guarantee about annotation quality. An optional image-level `fully_annotated` boolean overrides this assertion for synthetic or curated inputs. Missing annotation arrays and the official `Test-set` remain unknown even with this flag. Malformed/ignored boxes without a valid person box are ambiguous and excluded. A valid person box proves presence regardless of completeness.
+
+Whole dates (default) or date/clip keys are assigned before sampling. Mixed-label groups are distributed first, then single-label groups fill missing label coverage and balance group counts across three splits (approximately equal group counts, not an official benchmark split). Each label must occur in at least three groups. Every output split must contain both labels, and no group may cross splits. Sampling selects up to `--per-label` frames per label per split without replacement. This balanced demonstration is not an estimate of natural prevalence. Internal splits made from `Valid.json` must not be presented as the official LTDv2 benchmark.
+
+### Reproduce the local manifest
+
+Run from the repository root with Python 3.9+; no third-party packages or GPU are needed:
+
+```sh
+mkdir -p data/ltdv2
+curl -fL https://huggingface.co/datasets/vapaau/LTDv2/resolve/4431e6229f60e934843f2780b4829ec6939f3b9b/data/Valid.json -o data/ltdv2/Valid.json
+PYTHONPATH=src python3 -m thermal_presence.data \
+  --annotations data/ltdv2/Valid.json \
+  --dataset-revision 4431e6229f60e934843f2780b4829ec6939f3b9b \
+  --group-by date --seed 42 --per-label 10 --assume-complete \
+  --output data/ltdv2/presence.csv
+PYTHONPATH=src python3 -m unittest discover -s tests -v
+```
+
+`presence.csv` contains `frame_id,image_reference,group_id,split,label`. References are relative to the extraction root, and image existence is not verified. Treat frame IDs as strings when importing the CSV (the original IDs can exceed exact floating-point integer precision). `presence.json` records the source SHA-256, dataset revision, annotation completeness assertion, grouping/split rules, all eligible group assignments, selection criteria, seed, exclusion reasons and per-split label counts. The provided revision is provenance supplied by the caller; the CLI does not authenticate arbitrary local files against the Hub. For this download the source SHA-256 can be checked against the Hub's LFS object hash.
+
+The local demonstration selects 60 frames: 10 negative and 10 positive in each of train, validation and test. Downloaded files and generated manifests remain under gitignored `data/`. Tests use only generated synthetic fixtures and cover empty/nonperson labels, missing/ambiguous annotations, completeness overrides, deterministic sampling and file output, group leakage, date/clip grouping, and insufficient label coverage.
