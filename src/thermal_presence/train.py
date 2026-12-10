@@ -33,7 +33,20 @@ def train_step(model: nn.Module, batch: tuple[Tensor, Tensor], optimizer: Optimi
 
     Contract test: exercises/test_training.py::TrainingStepExercise.
     """
-    raise NotImplementedError("Exercise 2: implement train_step in train.py")
+    model.train()
+    model.zero_grad()
+
+    images, targets = batch
+    logits = model(images)
+    if logits.shape != targets.shape or logits.ndim != 2 or logits.shape[1] != 1:
+        raise ValueError("Expected matching [B, 1] shape for logits and targets")
+
+    criterion = nn.BCEWithLogitsLoss()
+    loss = criterion(logits, targets)
+
+    loss.backward()
+    optimizer.step()
+    return loss.item()
 
 
 @dataclass(frozen=True)

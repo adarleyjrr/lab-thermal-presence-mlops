@@ -19,7 +19,14 @@ def build_backbone(channels: int) -> nn.Module:
 
     Contract test: exercises/test_training.py::BackboneExercise.
     """
-    raise NotImplementedError("Exercise 1: implement build_backbone in model.py")
+    return nn.Sequential(
+        nn.Conv2d(1, 8, kernel_size=3, stride=1, padding=1),
+        nn.SiLU(),
+        nn.MaxPool2d(kernel_size=2, stride=2),
+        nn.Conv2d(8, channels, kernel_size=3, stride=1, padding=1),
+        nn.SiLU(),
+        nn.MaxPool2d(kernel_size=2, stride=2),
+    )
 
 
 @dataclass(frozen=True)
