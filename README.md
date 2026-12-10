@@ -2,7 +2,7 @@
 
 A PyTorch-only MLOps lab for binary person presence detection in thermal frames: predict whether a frame contains a person. The first model will train on a small, reproducible LTDv2 subset.
 
-The eventual workflow is **prepare data → train → evaluate → serve**. Local manifest preparation is implemented with the Python standard library. Training and serving remain placeholders.
+The eventual workflow is **prepare data → train → evaluate → serve**. Manifest preparation and selective image retrieval are implemented. Phase 2 provides a CPU training scaffold with **two functions left for you to implement**, plus an integration point for your own `PresenceHead`. Evaluation and serving remain future work.
 
 ## Repository structure
 
@@ -11,18 +11,32 @@ thermal-presence-mlops/
 ├── .gitignore
 ├── AGENTS.md
 ├── README.md
+├── pyproject.toml
+├── requirements.txt
+├── requirements-dev.txt
+├── Makefile
+├── exercises/
+│   ├── README.md
+│   └── test_training.py
 ├── configs/
 │   └── .gitkeep
 ├── src/
 │   └── thermal_presence/
 │       ├── __init__.py
 │       ├── data.py
+│       ├── dataset.py
+│       ├── retrieve.py
+│       ├── checkpoint.py
 │       ├── evaluate.py
 │       ├── model.py
 │       ├── serve.py
 │       └── train.py
 └── tests/
-    └── .gitkeep
+    ├── support.py
+    ├── test_data.py
+    ├── test_dataset.py
+    ├── test_retrieve.py
+    └── test_training_scaffold.py
 ```
 
 ## Project conventions
@@ -36,24 +50,29 @@ thermal-presence-mlops/
 
 ## Roadmap
 
-1. **Data preparation — complete (manifest milestone):** pinned LTDv2 revision, binary presence labels with explicit annotation-completeness handling, deterministic group-disjoint splits, provenance metadata, synthetic CPU tests, and a local 60-frame manifest. Image bytes have not yet been retrieved or verified.
-2. **Training — planned:** retrieve and verify the selected images, add project packaging and configuration, then implement a PyTorch baseline with reproducible runs and checkpoint output.
+1. **Data preparation — complete:** pinned LTDv2 revision, binary presence labels with explicit annotation-completeness handling, deterministic group-disjoint splits, provenance metadata, synthetic CPU tests, and a local 60-frame manifest. All 60 selected images have now been retrieved and verified.
+2. **Training — exercise prepared:** packaging, pinned dependencies, Dataset, shared preprocessing, CPU CLI, validation selection, and checkpoint loading are implemented. Complete the backbone and training-step stubs and supply your `PresenceHead` to train.
 3. **Evaluation:** report binary classification metrics on held-out data and record the evaluation configuration and dataset revision.
 4. **Serving:** load a trained checkpoint and expose frame-level presence predictions.
 5. **Docker:** package the implemented workflow in a reproducible container.
 6. **GitHub Actions:** add CPU checks using tiny synthetic fixtures.
 
-Project packaging (`pyproject.toml`), image retrieval, model implementation, weights, Docker files, and CI configuration are deferred beyond this first pass.
+Model training, evaluation/serving, Docker files, and CI configuration remain outside this preparation phase.
 
 ## Local development checks
 
-The data builder and tests use only the Python standard library. Development tooling
-uses a reusable, gitignored `.venv` with Ruff and Basedpyright pinned in `requirements-dev.txt`:
+Use **Python 3.12** for Phase 2. The manifest builder itself still uses only the
+standard library; image loading and training add Pillow, NumPy, and PyTorch.
+Runtime and transitive dependencies are pinned in `requirements.txt`; development
+tools are pinned in `requirements-dev.txt`. Linux selects the PyTorch CPU wheel;
+macOS uses its standard wheel, with all training explicitly on CPU. Setup installs
+the package in editable mode into a reusable, gitignored `.venv`:
 
 ```sh
-make setup   # create .venv and install development tools
+make setup   # create .venv, install pinned dependencies and the editable package
 make format  # fix imports and other safe lint fixes, then format Python files
 make check   # require clean lint, formatting, type checks, and all CPU tests
+make exercise # run student contract tests; expected to fail until the stubs are complete
 ```
 
 These commands use `.venv` directly; activation is optional. To use its interpreter
@@ -103,9 +122,29 @@ PYTHONPATH=src python3 -m thermal_presence.data \
   --dataset-revision 4431e6229f60e934843f2780b4829ec6939f3b9b \
   --group-by date --seed 42 --per-label 10 --assume-complete \
   --output data/ltdv2/presence.csv
-PYTHONPATH=src python3 -m unittest discover -s tests -v
+PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_data.py' -v
 ```
 
 `presence.csv` contains `frame_id,image_reference,group_id,split,label`. References are relative to the extraction root, and image existence is not verified. Treat frame IDs as strings when importing the CSV (the original IDs can exceed exact floating-point integer precision). `presence.json` records the source SHA-256, dataset revision, annotation completeness assertion, grouping/split rules, all eligible group assignments, selection criteria, seed, exclusion reasons and per-split label counts. The provided revision is provenance supplied by the caller; the CLI does not authenticate arbitrary local files against the Hub. For this download the source SHA-256 can be checked against the Hub's LFS object hash.
 
 The local demonstration selects 60 frames: 10 negative and 10 positive in each of train, validation and test. Downloaded files and generated manifests remain under gitignored `data/`. Tests use only generated synthetic fixtures and cover empty/nonperson labels, missing/ambiguous annotations, completeness overrides, deterministic sampling and file output, group leakage, date/clip grouping, and insufficient label coverage.
+
+## Phase 2: training preparation
+
+All 60 manifest images were selectively retrieved from the pinned LTDv2 archive,
+decoded, checked against their recorded 384×288 dimensions, and hashed. Verified
+files are reused on reruns and remain under gitignored `data/`.
+
+The training scaffold includes pinned dependencies, a manifest-backed PyTorch
+Dataset, shared grayscale preprocessing, a seeded CPU CLI, run provenance, and
+checkpoints selected by validation loss. Existing split assignments are preserved;
+training uses 20 train and 20 validation frames and leaves the test split untouched.
+
+**Exercise remaining:** implement `build_backbone` in
+[model.py](src/thermal_presence/model.py) and `train_step` in
+[train.py](src/thermal_presence/train.py), then supply your `PresenceHead`.
+`make check` passes while these stubs are unfinished; `make exercise` exposes the
+three expected errors until you complete them.
+
+See the **[Phase 2 exercise guide](exercises/README.md)** for the implementation
+contracts, head integration, retrieval details, tests, and exact smoke-test command.
