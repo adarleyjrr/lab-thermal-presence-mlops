@@ -78,6 +78,54 @@ normalization. Training and validation share the identical `Preprocessing`
 settings. Dataset items are `(image[1,H,W], target[1])`; batching yields
 `[B,1,H,W]` and `[B,1]`. `--height` and `--width` change the recorded resize size.
 
+## Backbone recipe for this exercise
+
+Use two stages of **convolution → SiLU → max pooling**. This is a conventional
+small CNN pattern; no web search or architecture design is needed to start this
+exercise. Arbitrary combinations are not guaranteed to work: the channels must
+connect, spatial dimensions must stay positive, and the output must match the
+head's interface. This recipe provides a baseline for practicing PyTorch and
+checking the training pipeline, not a guarantee of good presence predictions.
+The 60-frame smoke test is too small to establish model quality.
+
+Build the following sequence inside `build_backbone(channels)` using
+`nn.Sequential`. Here `B` is batch size and `C` is the requested `channels` value
+(16 by default). Shapes below use the default height 64 × width 96.
+
+```mermaid
+flowchart TD
+    image["Grayscale input: [B, 1, 64, 96]"]
+    subgraph backbone["Backbone: nn.Sequential"]
+        conv1["nn.Conv2d(1, 8, kernel_size=3, stride=1, padding=1)<br/>[B, 8, 64, 96]"]
+        act1["nn.SiLU()<br/>[B, 8, 64, 96]"]
+        pool1["nn.MaxPool2d(kernel_size=2, stride=2)<br/>[B, 8, 32, 48]"]
+        conv2["nn.Conv2d(8, C, kernel_size=3, stride=1, padding=1)<br/>[B, C, 32, 48]"]
+        act2["nn.SiLU()<br/>[B, C, 32, 48]"]
+        pool2["nn.MaxPool2d(kernel_size=2, stride=2)<br/>[B, C, 16, 24]"]
+        conv1 --> act1 --> pool1 --> conv2 --> act2 --> pool2
+    end
+    image --> conv1
+    pool2 --> head["Existing PresenceHead(nc=1, ch=C)<br/>Raw logits: [B, 1]"]
+    head --> loss["BCEWithLogitsLoss + targets [B, 1]<br/>Scalar training loss"]
+```
+
+- **Conv2d** learns filters and biases. These 3×3 convolutions preserve height
+  and width because stride is 1 and padding is 1; they change the channel count.
+- **SiLU** adds nonlinearity without changing shape. It has no learnable
+  parameters, but gradients pass through it to the convolution.
+- **MaxPool2d** halves height and width for these even-sized inputs. It has no
+  learnable parameters and leaves the channel count unchanged.
+
+Return the backbone only; `PresenceModel` attaches your head. Keep flattening,
+classification, and a final sigmoid out of the backbone. The head returns logits;
+`BCEWithLogitsLoss` handles sigmoid internally during training.
+
+Your Python task is to construct and connect these six modules. Check shapes
+first: a 32×48 input should produce `[B, C, 8, 12]`, and a 64×96 input should
+produce `[B, C, 16, 24]`. Once the backbone exercise passes, continue to the
+training step and the MLOps workflow. Architecture tuning can be a later exercise
+using a larger, representative validation set.
+
 ## Tests to work with
 
 ```sh
