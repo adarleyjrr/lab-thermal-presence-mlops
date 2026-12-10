@@ -53,12 +53,18 @@ thermal-presence-mlops/
 
 1. **Data preparation — complete:** pinned LTDv2 revision, binary presence labels with explicit annotation-completeness handling, deterministic group-disjoint splits, provenance metadata, synthetic CPU tests, and a local 60-frame manifest. All 60 selected images have now been retrieved and verified.
 2. **Training — implemented:** a two-stage CNN, presence classification head, binary cross-entropy training step, shared preprocessing, seeded CPU CLI, run metadata, validation selection, and checkpoint loading. Synthetic tests cover model contracts and training orchestration; the [training guide](docs/training.md) includes the real-data smoke-test command.
-3. **Evaluation:** report binary classification metrics on held-out data and record the evaluation configuration and dataset revision.
-4. **Serving:** load a trained checkpoint and expose frame-level presence predictions.
-5. **Docker:** package the implemented workflow in a reproducible container.
-6. **GitHub Actions:** add CPU checks using tiny synthetic fixtures.
+3. **Evaluation — next:** load the best checkpoint with its saved preprocessing; report held-out BCE loss, precision, recall, F1, and a confusion matrix. Save metrics with checkpoint, manifest, dataset revision, and evaluation configuration provenance. Start with a fixed decision threshold; use validation data only for any threshold tuning.
+4. **Containerization and serving:** add an inference API and one Dockerfile with shared stages and two build targets: a training/evaluation image with separate batch commands, and a serving image with a persistent prediction API and health checks. Both images use the same Python package for model definitions, preprocessing, and checkpoint loading.
+5. **GitHub Actions:** run synthetic CPU checks and verify both container images build and pass smoke tests.
+6. **First AWS training job:** publish the training/evaluation image to ECR, store selected data and model artifacts in S3, and run a small CPU job through SageMaker Training. Configure IAM permissions, CloudWatch logs, and SageMaker-compatible entry points and input/output paths.
+7. **Automated ML pipeline:** use SageMaker Pipelines to connect training, evaluation through SageMaker Processing using the training/evaluation image, a quality gate, and model registration. Then deploy with the serving image and add monitoring. Use validation metrics for model selection and promotion decisions; reserve the test split for held-out assessment.
 
-Held-out evaluation, serving, Docker files, and CI configuration remain future work.
+The two images share code and build stages but run independently. Training and
+evaluation are separate jobs that exchange artifacts and metrics; serving loads
+the selected model for inference. Adapt the serving entry point and endpoints to
+SageMaker's hosting contract when adding AWS deployment.
+
+Milestones 3–7 remain planned; evaluation is the next implementation task.
 
 ## Local development checks
 
