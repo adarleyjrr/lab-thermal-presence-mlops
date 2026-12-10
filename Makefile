@@ -1,7 +1,7 @@
 PYTHON := .venv/bin/python
 RUFF := .venv/bin/ruff
 
-.PHONY: setup check format exercise
+.PHONY: setup check format
 
 setup:
 	python3 -m venv .venv
@@ -17,6 +17,3 @@ check:
 format:
 	$(RUFF) check --fix .
 	$(RUFF) format .
-
-exercise:
-	$(PYTHON) -m unittest discover -s exercises -p 'test_*.py' -v

@@ -1,6 +1,6 @@
 {
   "typeCheckingMode": "basic",
-  "include": ["src", "tests", "exercises"],
+  "include": ["src", "tests"],
   "extraPaths": ["src"],
   "venvPath": ".",
   "venv": ".venv"

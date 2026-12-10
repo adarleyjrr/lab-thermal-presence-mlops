@@ -1,4 +1,4 @@
-"""Test-only fixtures. FixtureHead is not the user's PresenceHead or a baseline."""
+"""Synthetic data and model fixtures for isolated CPU tests."""
 
 import csv
 import json

@@ -15,7 +15,7 @@ from thermal_presence.model import ModelConfig
 from thermal_presence.train import TrainConfig, run_training, validation_loss
 
 
-class ScaffoldTests(unittest.TestCase):
+class TrainingPipelineTests(unittest.TestCase):
     def test_validation_mean_handles_short_batch_without_updates(self):
         model = nn.Linear(1, 1)
         images, targets = torch.tensor([[0.0], [1.0], [2.0]]), torch.tensor([[0.0], [1.0], [0.0]])
@@ -37,7 +37,7 @@ class ScaffoldTests(unittest.TestCase):
             def fake_step(model, batch, optimizer):
                 captured.append(batch[1].item())
                 # Distinct epoch states let the test detect saving the last model
-                # instead of the best. The student optimizer code is not supplied.
+                # instead of the best, independently of the optimizer behavior.
                 with torch.no_grad():
                     next(model.parameters()).add_(0.01)
                 return 0.75

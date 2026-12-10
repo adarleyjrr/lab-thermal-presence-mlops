@@ -1,8 +1,8 @@
 # Thermal Presence MLOps
 
-A PyTorch-only MLOps lab for binary person presence detection in thermal frames: predict whether a frame contains a person. The first model will train on a small, reproducible LTDv2 subset.
+A PyTorch MLOps project for binary person presence detection in thermal frames: predict whether a frame contains a person. It includes reproducible LTDv2 subset preparation, selective image retrieval, and a CPU training pipeline with run provenance and validation-selected checkpoints.
 
-The eventual workflow is **prepare data → train → evaluate → serve**. Manifest preparation and selective image retrieval are implemented. Phase 2 provides a CPU training scaffold with **two functions left for you to implement**, plus an integration point for your own `PresenceHead`. Evaluation and serving remain future work.
+The workflow is **prepare data → train → evaluate → serve**. Data preparation and training are implemented; evaluation and serving remain planned work. The local 60-frame subset is for pipeline smoke testing, not a model-quality benchmark.
 
 ## Repository structure
 
@@ -15,9 +15,8 @@ thermal-presence-mlops/
 ├── requirements.txt
 ├── requirements-dev.txt
 ├── Makefile
-├── exercises/
-│   ├── README.md
-│   └── test_training.py
+├── docs/
+│   └── training.md
 ├── configs/
 │   └── .gitkeep
 ├── src/
@@ -29,6 +28,7 @@ thermal-presence-mlops/
 │       ├── checkpoint.py
 │       ├── evaluate.py
 │       ├── model.py
+│       ├── presence_head.py
 │       ├── serve.py
 │       └── train.py
 └── tests/
@@ -36,7 +36,8 @@ thermal-presence-mlops/
     ├── test_data.py
     ├── test_dataset.py
     ├── test_retrieve.py
-    └── test_training_scaffold.py
+    ├── test_training.py
+    └── test_training_pipeline.py
 ```
 
 ## Project conventions
@@ -51,17 +52,17 @@ thermal-presence-mlops/
 ## Roadmap
 
 1. **Data preparation — complete:** pinned LTDv2 revision, binary presence labels with explicit annotation-completeness handling, deterministic group-disjoint splits, provenance metadata, synthetic CPU tests, and a local 60-frame manifest. All 60 selected images have now been retrieved and verified.
-2. **Training — exercise prepared:** packaging, pinned dependencies, Dataset, shared preprocessing, CPU CLI, validation selection, and checkpoint loading are implemented. Complete the backbone and training-step stubs and supply your `PresenceHead` to train.
+2. **Training — implemented:** a two-stage CNN, presence classification head, binary cross-entropy training step, shared preprocessing, seeded CPU CLI, run metadata, validation selection, and checkpoint loading. Synthetic tests cover model contracts and training orchestration; the [training guide](docs/training.md) includes the real-data smoke-test command.
 3. **Evaluation:** report binary classification metrics on held-out data and record the evaluation configuration and dataset revision.
 4. **Serving:** load a trained checkpoint and expose frame-level presence predictions.
 5. **Docker:** package the implemented workflow in a reproducible container.
 6. **GitHub Actions:** add CPU checks using tiny synthetic fixtures.
 
-Model training, evaluation/serving, Docker files, and CI configuration remain outside this preparation phase.
+Held-out evaluation, serving, Docker files, and CI configuration remain future work.
 
 ## Local development checks
 
-Use **Python 3.12** for Phase 2. The manifest builder itself still uses only the
+Use **Python 3.12**. The manifest builder itself uses only the
 standard library; image loading and training add Pillow, NumPy, and PyTorch.
 Runtime and transitive dependencies are pinned in `requirements.txt`; development
 tools are pinned in `requirements-dev.txt`. Linux selects the PyTorch CPU wheel;
@@ -72,7 +73,6 @@ the package in editable mode into a reusable, gitignored `.venv`:
 make setup   # create .venv, install pinned dependencies and the editable package
 make format  # fix imports and other safe lint fixes, then format Python files
 make check   # require clean lint, formatting, type checks, and all CPU tests
-make exercise # run student contract tests; expected to fail until the stubs are complete
 ```
 
 These commands use `.venv` directly; activation is optional. To use its interpreter
@@ -129,22 +129,24 @@ PYTHONPATH=src python3 -m unittest discover -s tests -p 'test_data.py' -v
 
 The local demonstration selects 60 frames: 10 negative and 10 positive in each of train, validation and test. Downloaded files and generated manifests remain under gitignored `data/`. Tests use only generated synthetic fixtures and cover empty/nonperson labels, missing/ambiguous annotations, completeness overrides, deterministic sampling and file output, group leakage, date/clip grouping, and insufficient label coverage.
 
-## Phase 2: training preparation
+## Training
 
 All 60 manifest images were selectively retrieved from the pinned LTDv2 archive,
 decoded, checked against their recorded 384×288 dimensions, and hashed. Verified
 files are reused on reruns and remain under gitignored `data/`.
 
-The training scaffold includes pinned dependencies, a manifest-backed PyTorch
-Dataset, shared grayscale preprocessing, a seeded CPU CLI, run provenance, and
+The training pipeline includes a manifest-backed PyTorch Dataset,
+shared grayscale preprocessing, a seeded CPU CLI, run provenance, and
 checkpoints selected by validation loss. Existing split assignments are preserved;
 training uses 20 train and 20 validation frames and leaves the test split untouched.
 
-**Exercise remaining:** implement `build_backbone` in
-[model.py](src/thermal_presence/model.py) and `train_step` in
-[train.py](src/thermal_presence/train.py), then supply your `PresenceHead`.
-`make check` passes while these stubs are unfinished; `make exercise` exposes the
-three expected errors until you complete them.
+The [backbone](src/thermal_presence/model.py) uses two convolution–SiLU–max-pooling
+stages. The [presence head](src/thermal_presence/presence_head.py) pools spatial
+features and returns one raw logit per image. The [training step](src/thermal_presence/train.py)
+uses `BCEWithLogitsLoss` and one optimizer update per batch. `make check` includes
+the backbone, optimizer-step, and checkpoint contract tests.
 
-See the **[Phase 2 exercise guide](exercises/README.md)** for the implementation
-contracts, head integration, retrieval details, tests, and exact smoke-test command.
+See the **[training guide](docs/training.md)** for the architecture diagram,
+interfaces, retrieval details, resolution choices, tests, and exact smoke-test
+command. Each run writes configuration and metrics to `run.json` and the best
+validation checkpoint to `best.pt` in a new output directory.

@@ -1,4 +1,4 @@
-"""CPU training scaffold. Complete train_step and model.build_backbone to run it."""
+"""Reproducible CPU presence training with validation-selected checkpoints."""
 
 import argparse
 import json
@@ -22,16 +22,15 @@ from thermal_presence.retrieve import write_json
 
 
 def train_step(model: nn.Module, batch: tuple[Tensor, Tensor], optimizer: Optimizer) -> float:
-    """EXERCISE 2: perform exactly one optimizer update; return float mean loss.
+    """Perform one optimizer update and return the mean BCE loss as a float.
 
     batch = (images, targets): float32 [B,1,H,W] and float32 [B,1].
-    Put model in training mode, clear gradients, compute raw [B,1] logits,
-    require matching target shape, compute nn.BCEWithLogitsLoss(), backpropagate,
-    and step the optimizer. Return loss.item() (a detached Python float).
-    Do not sigmoid logits or threshold targets before computing the loss.
-    Clear gradients each call; validation switches the model to eval mode.
+    Enables training mode, clears gradients, validates matching logit/target
+    shapes, and backpropagates nn.BCEWithLogitsLoss() before stepping the optimizer.
+    Logits remain raw; sigmoid is handled inside the loss. The returned Python
+    float is detached from the computation graph.
 
-    Contract test: exercises/test_training.py::TrainingStepExercise.
+    Contract test: tests/test_training.py::TrainingStepTests.
     """
     model.train()
     model.zero_grad()

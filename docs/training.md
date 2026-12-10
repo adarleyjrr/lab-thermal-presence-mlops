@@ -1,13 +1,13 @@
-# Phase 2: hands-on training exercise
+# Training guide
 
 [Back to the project README](../README.md)
 
-The retrieval and CPU training scaffold are ready. Your remaining work is to
-implement the CNN backbone and one training step, then supply your existing
-`PresenceHead`. This guide covers the interfaces, verification, and smoke test.
+The CPU training pipeline combines a small CNN backbone, a presence classification
+head, validation-based checkpoint selection, and recorded run provenance. This
+guide covers image retrieval, model architecture, verification, and a smoke test.
 
-Run every command below from the **repository root**, including commands for tests
-in this folder. Use Python 3.12 and run `make setup` first if the local environment
+Run every command below from the **repository root**.
+Use Python 3.12 and run `make setup` first if the local environment
 is not already installed.
 
 ## Retrieve the manifest images
@@ -50,25 +50,28 @@ an exact HTTP 206 range response and refuses full-archive responses. Unsupported
 ZIP methods or excessive ranges fail explicitly; synthetic tests remain available
 if retrieval is unavailable. No full archive is downloaded.
 
-## Your two implementations and head integration
+## Model and training interfaces
 
 1. **[src/thermal_presence/model.py](../src/thermal_presence/model.py) → `build_backbone(channels)`**:
-   return an `nn.Module` that maps `[B,1,H,W]` to one `[B,channels,H',W']`
-   feature map. Register layers when building it. Keep spatial dimensions positive;
-   do not add a classifier or sigmoid. The docstring is the complete interface.
+   returns an `nn.Sequential` that maps `[B,1,H,W]` to one
+   `[B,channels,H',W']` feature map. Layers are registered at construction;
+   the backbone preserves spatial features for the classification head.
 2. **[src/thermal_presence/train.py](../src/thermal_presence/train.py) → `train_step(model, batch, optimizer)`**:
-   enter training mode, clear gradients, compute raw `[B,1]` logits and mean
-   `BCEWithLogitsLoss` against matching float `[B,1]` targets, backpropagate,
-   update the optimizer once, and return a detached Python `float` loss.
+   enters training mode, clears gradients, computes raw `[B,1]` logits and mean
+   `BCEWithLogitsLoss` against matching float `[B,1]` targets, backpropagates,
+   updates the optimizer once, and returns a detached Python `float` loss.
 
-Supply your existing head as `src/thermal_presence/presence_head.py` exporting
-`PresenceHead`, or pass `--head your_package.module:PresenceHead` after installing
-that package in `.venv`. The wrapper constructs **`PresenceHead(nc=1, ch=C)`** and
-passes the single feature tensor directly. The head must return **raw `[B,1]`
-logits in both training and eval modes**. If your other repo's head returns a
-list/tuple, takes a feature list, or applies sigmoid in eval, adapt its interface
-when bringing it over. The fixture head in [tests/support.py](../tests/support.py) is only for tests;
-the CLI defaults to your supplied head and has no silent substitute.
+The included [PresenceHead](../src/thermal_presence/presence_head.py) applies
+global average pooling, flattens the pooled features, and uses a small classifier:
+`Linear(C, max(32, C // 4)) → SiLU → Dropout(0.2) → Linear(..., 1)`.
+`PresenceModel` constructs **`PresenceHead(nc=1, ch=C)`** and passes it the single
+backbone feature tensor. The result is **raw `[B,1]` logits in both training and
+eval modes**; dropout is disabled in eval mode.
+
+An alternative head can be selected with `--head your_package.module:PresenceHead`
+after installing that package in `.venv`. It must support the same constructor
+and tensor interface. The fixture head in [tests/support.py](../tests/support.py)
+is only for isolated tests; the CLI defaults to the included `PresenceHead`.
 
 [src/thermal_presence/dataset.py](../src/thermal_presence/dataset.py) preserves the manifest's existing split
 assignments and order. It converts each image with Pillow `convert("L")` (8-bit
@@ -78,18 +81,15 @@ normalization. Training and validation share the identical `Preprocessing`
 settings. Dataset items are `(image[1,H,W], target[1])`; batching yields
 `[B,1,H,W]` and `[B,1]`. `--height` and `--width` change the recorded resize size.
 
-## Backbone recipe for this exercise
+## Backbone architecture
 
-Use two stages of **convolution → SiLU → max pooling**. This is a conventional
-small CNN pattern; no web search or architecture design is needed to start this
-exercise. Arbitrary combinations are not guaranteed to work: the channels must
-connect, spatial dimensions must stay positive, and the output must match the
-head's interface. This recipe provides a baseline for practicing PyTorch and
-checking the training pipeline, not a guarantee of good presence predictions.
-The 60-frame smoke test is too small to establish model quality.
+The backbone uses two stages of **convolution → SiLU → max pooling**. This small
+CNN is a baseline for verifying the training pipeline. The 60-frame smoke test
+is too small to establish model quality; architecture tuning requires a larger,
+representative validation set.
 
-Build the following sequence inside `build_backbone(channels)` using
-`nn.Sequential`. Here `B` is batch size and `C` is the requested `channels` value
+`build_backbone(channels)` constructs the following `nn.Sequential`.
+Here `B` is batch size and `C` is the requested `channels` value
 (16 by default). Shapes below use the default height 64 × width 96.
 
 ```mermaid
@@ -105,7 +105,7 @@ flowchart TD
         conv1 --> act1 --> pool1 --> conv2 --> act2 --> pool2
     end
     image --> conv1
-    pool2 --> head["Existing PresenceHead(nc=1, ch=C)<br/>Raw logits: [B, 1]"]
+    pool2 --> head["PresenceHead(nc=1, ch=C)<br/>Raw logits: [B, 1]"]
     head --> loss["BCEWithLogitsLoss + targets [B, 1]<br/>Scalar training loss"]
 ```
 
@@ -116,31 +116,27 @@ flowchart TD
 - **MaxPool2d** halves height and width for these even-sized inputs. It has no
   learnable parameters and leaves the channel count unchanged.
 
-Return the backbone only; `PresenceModel` attaches your head. Keep flattening,
-classification, and a final sigmoid out of the backbone. The head returns logits;
-`BCEWithLogitsLoss` handles sigmoid internally during training.
+`PresenceModel` attaches the head to the backbone. Pooling to a vector and
+classification happen in the head; `BCEWithLogitsLoss` handles sigmoid internally
+during training. Inference probabilities can be obtained with `logits.sigmoid()`.
 
-Your Python task is to construct and connect these six modules. Check shapes
-first: a 32×48 input should produce `[B, C, 8, 12]`, and a 64×96 input should
-produce `[B, C, 16, 24]`. Once the backbone exercise passes, continue to the
-training step and the MLOps workflow. Architecture tuning can be a later exercise
-using a larger, representative validation set.
+A 32×48 input produces `[B, C, 8, 12]`, and a 64×96 input produces
+`[B, C, 16, 24]`. To retain small-target detail at the selected LTDv2 frames'
+native resolution, pass `--height 288 --width 384`; the backbone then produces
+`[B, C, 72, 96]`. This also preserves the original aspect ratio, at increased
+CPU and memory cost. The smaller default is intended for quick pipeline checks.
 
-## Tests to work with
+## Verification
 
 ```sh
 make check
-make exercise
-# Individual exercises, if useful:
-.venv/bin/python -m unittest discover -s exercises -k BackboneExercise -v
-.venv/bin/python -m unittest discover -s exercises -k TrainingStepExercise -v
-.venv/bin/python -m unittest discover -s exercises -k CheckpointExercise -v
+# Run only the model and training-step contract tests:
+.venv/bin/python -m unittest discover -s tests -p 'test_training.py' -v
 ```
 
-`make check` runs Ruff, formatting, Basedpyright (including the exercise code), and
-the regular synthetic CPU suite. It does not execute the student exercises and
-stays green while the stubs are unfinished. No network, real dataset, GPU, external
-head, or pretrained weights are required by either test suite.
+`make check` runs Ruff, formatting, Basedpyright, and all synthetic CPU tests,
+including the backbone, training-step, and checkpoint contracts. No network,
+real dataset, GPU, external head, or pretrained weights are required.
 
 - [tests/test_dataset.py](../tests/test_dataset.py): split preservation, grayscale values, resize behavior,
   scaling, batching, float targets, identical train/validation transforms, path
@@ -148,29 +144,22 @@ head, or pretrained weights are required by either test suite.
 - [tests/test_retrieve.py](../tests/test_retrieve.py): simulated range responses, inspection before fetching,
   selected-only extraction, verification, zero-network reuse, corruption repair,
   dimension mismatch, and refusal of full-archive responses.
-- [tests/test_training_scaffold.py](../tests/test_training_scaffold.py): validation averaging, repeatable CPU setup,
+- [tests/test_training_pipeline.py](../tests/test_training_pipeline.py): validation averaging, repeatable CPU setup,
   run metadata, earliest-best checkpoint selection, reload behavior, and training
-  with test images deliberately absent. Test doubles isolate your unfinished code.
-- **[exercises/test_training.py](test_training.py)**: `BackboneExercise` checks feature shapes and
-  gradient flow; `TrainingStepExercise` checks the BCE loss, exact SGD update,
+  with test images deliberately absent. Test doubles isolate orchestration and
+  checkpoint selection from optimization.
+- [tests/test_training.py](../tests/test_training.py): `BackboneTests` checks feature shapes and
+  gradient flow; `TrainingStepTests` checks the BCE loss, exact SGD update,
   gradient clearing, and training mode independently of the backbone;
-  `CheckpointExercise` checks exact eval-logit equality after save/reload using
-  your backbone and the fixture head (including saved preprocessing/settings).
-
-Initially `make exercise` reports **three `NotImplementedError` errors**:
-backbone shape and checkpoint round-trip stop at `build_backbone`; the optimizer
-test stops at `train_step`. These are intentional failures, not skipped tests.
-After completing both functions, all three should pass. The smoke test below then
-checks integration with your real `PresenceHead`.
+  `CheckpointTests` checks exact eval-logit equality after save/reload using
+  the backbone and fixture head (including saved preprocessing/settings).
 
 ## Exact 60-frame smoke-test command
 
-After implementing both stubs and placing your head at
-`src/thermal_presence/presence_head.py`, run from the repository root:
+After retrieving the manifest images, run from the repository root:
 
 ```sh
 make check
-make exercise
 .venv/bin/python -m thermal_presence.train \
   --manifest data/ltdv2/presence.csv \
   --image-root data/ltdv2 \
@@ -203,4 +192,6 @@ in eval mode, preprocessing, and checkpoint metadata. Keep the same backbone
 implementation and head module available when loading. Checkpoints are for
 reconstruction/inference here; exact interrupted-run resume is not implemented.
 
-No real training or model-quality claim is made while the exercise stubs remain.
+The smoke test verifies integration with the included `PresenceHead`. Model-quality
+claims require evaluation on a larger held-out dataset; evaluation and serving
+remain planned work.

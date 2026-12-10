@@ -1,4 +1,4 @@
-"""Run explicitly with `make exercise`; unfinished exercises should fail loudly."""
+"""CPU contracts for the backbone, optimizer step, and checkpoint reconstruction."""
 
 import tempfile
 import unittest
@@ -13,7 +13,7 @@ from thermal_presence.model import ModelConfig, PresenceModel, build_backbone
 from thermal_presence.train import seed_cpu, train_step
 
 
-class BackboneExercise(unittest.TestCase):
+class BackboneTests(unittest.TestCase):
     def test_one_spatial_feature_map(self):
         seed_cpu(42)
         backbone = build_backbone(channels=8)
@@ -35,17 +35,17 @@ class BackboneExercise(unittest.TestCase):
                 backbone.zero_grad()
 
 
-class TrainingStepExercise(unittest.TestCase):
+class TrainingStepTests(unittest.TestCase):
     def test_bce_loss_one_optimizer_update_and_gradient_reset(self):
         seed_cpu(42)
-        # This test is independent of Exercise 1 and of your external head.
+        # A linear model isolates the optimizer step from the backbone and head.
         model = nn.Sequential(nn.Flatten(), nn.Linear(4, 1))
         images = torch.tensor([[[[0.0, 1.0], [0.5, 0.25]]], [[[1.0, 0.0], [0.25, 0.5]]]])
         targets = torch.tensor([[0.0], [1.0]], dtype=torch.float32)
         optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
         for _ in range(2):
             # Analytical SGD expectation from the raw-logit BCE gradient; no
-            # reference implementation of the student's training step is needed.
+            # duplicate implementation of the training step is needed.
             with torch.no_grad():
                 logits = model(images)
                 expected_loss = nn.BCEWithLogitsLoss()(logits, targets).item()
@@ -63,11 +63,11 @@ class TrainingStepExercise(unittest.TestCase):
             torch.testing.assert_close(model[1].bias, expected_bias)
 
 
-class CheckpointExercise(unittest.TestCase):
+class CheckpointTests(unittest.TestCase):
     def test_eval_logits_equal_after_roundtrip(self):
         seed_cpu(42)
         # Test-only head isolates the backbone/checkpoint contract. Integration
-        # with your own PresenceHead is checked by the documented smoke command.
+        # with PresenceHead is checked by the documented smoke command.
         model = PresenceModel(ModelConfig(channels=8, head="tests.support:FixtureHead"))
         inputs = torch.rand(3, 1, 32, 48)
         model.train()

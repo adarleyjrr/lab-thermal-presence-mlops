@@ -1,4 +1,4 @@
-"""Backbone exercise and the adapter for your separately supplied PresenceHead."""
+"""Small CNN backbone and configurable presence classification model."""
 
 from dataclasses import dataclass
 from importlib import import_module
@@ -7,17 +7,15 @@ from torch import Tensor, nn
 
 
 def build_backbone(channels: int) -> nn.Module:
-    """EXERCISE 1: return your CNN, with all layers registered at construction.
+    """Build two convolution-SiLU-pooling stages with registered layers.
 
     Input: float32 grayscale [B, 1, H, W], scaled to [0, 1].
     Output: ONE float feature tensor [B, channels, H', W'], H'/W' > 0.
-    Support different batch sizes and input sizes, including 32x48 and 64x96.
-    Keep spatial features: no classification layer, sigmoid, or final flatten.
-    Build layers here (e.g. return nn.Sequential); never create layers in forward.
-    This is the only backbone function you need to implement. The wrapper below
-    passes its feature map directly to PresenceHead(nc=1, ch=channels).
+    Supports different batch sizes and input sizes with H/W >= 4. Pooling
+    reduces each spatial dimension by a factor of four, rounding down.
+    PresenceModel passes the spatial feature map to PresenceHead(nc=1, ch=channels).
 
-    Contract test: exercises/test_training.py::BackboneExercise.
+    Contract test: tests/test_training.py::BackboneTests.
     """
     return nn.Sequential(
         nn.Conv2d(1, 8, kernel_size=3, stride=1, padding=1),
@@ -51,7 +49,7 @@ class PresenceModel(nn.Module):
             head_type = getattr(import_module(module_name), class_name)
         except (ImportError, AttributeError) as error:
             raise ImportError(
-                f"Supply PresenceHead at {config.head}, or use --head module:PresenceHead. "
+                f"Could not import PresenceHead at {config.head}; check --head module:ClassName. "
                 "It must accept nc=1, ch=C and return raw [B,1] logits in train AND eval."
             ) from error
         self.backbone = build_backbone(config.channels)
