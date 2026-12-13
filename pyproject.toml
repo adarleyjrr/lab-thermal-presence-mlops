@@ -5,13 +5,14 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "thermal-presence"
 version = "0.2.0"
-description = "A manifest-backed thermal presence training exercise"
+description = "A manifest-backed thermal presence training and evaluation exercise"
 requires-python = ">=3.12,<3.13"
 dependencies = ["torch==2.9.1", "Pillow==12.1.1", "numpy==2.2.6"]
 
 [project.scripts]
 thermal-retrieve = "thermal_presence.retrieve:main"
 thermal-train = "thermal_presence.train:main"
+thermal-evaluate = "thermal_presence.evaluate:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

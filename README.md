@@ -1,8 +1,8 @@
 # Thermal Presence MLOps
 
-A PyTorch MLOps project for binary person presence detection in thermal frames: predict whether a frame contains a person. It includes reproducible LTDv2 subset preparation, selective image retrieval, and a CPU training pipeline with run provenance and validation-selected checkpoints.
+A PyTorch MLOps project for binary person presence detection in thermal frames: predict whether a frame contains a person. It includes reproducible LTDv2 subset preparation, selective image retrieval, and CPU training and evaluation with run provenance and validation-selected checkpoints.
 
-The workflow is **prepare data → train → evaluate → serve**. Data preparation and training are implemented; evaluation and serving remain planned work. The local 60-frame subset is for pipeline smoke testing, not a model-quality benchmark.
+The workflow is **prepare data → train → evaluate → serve**. Data preparation, training, and evaluation are implemented; serving remains planned work. The local 60-frame subset is for pipeline smoke testing, not a model-quality benchmark.
 
 ## Repository structure
 
@@ -16,6 +16,7 @@ thermal-presence-mlops/
 ├── requirements-dev.txt
 ├── Makefile
 ├── docs/
+│   ├── evaluation.md
 │   └── training.md
 ├── configs/
 │   └── .gitkeep
@@ -35,6 +36,7 @@ thermal-presence-mlops/
     ├── support.py
     ├── test_data.py
     ├── test_dataset.py
+    ├── test_evaluation.py
     ├── test_retrieve.py
     ├── test_training.py
     └── test_training_pipeline.py
@@ -53,7 +55,7 @@ thermal-presence-mlops/
 
 1. **Data preparation — complete:** pinned LTDv2 revision, binary presence labels with explicit annotation-completeness handling, deterministic group-disjoint splits, provenance metadata, synthetic CPU tests, and a local 60-frame manifest. All 60 selected images have now been retrieved and verified.
 2. **Training — implemented:** a two-stage CNN, presence classification head, binary cross-entropy training step, shared preprocessing, seeded CPU CLI, run metadata, validation selection, and checkpoint loading. Synthetic tests cover model contracts and training orchestration; the [training guide](docs/training.md) includes the real-data smoke-test command.
-3. **Evaluation — next:** load the best checkpoint with its saved preprocessing; report held-out BCE loss, precision, recall, F1, and a confusion matrix. Save metrics with checkpoint, manifest, dataset revision, and evaluation configuration provenance. Start with a fixed decision threshold; use validation data only for any threshold tuning.
+3. **Evaluation — implemented:** CPU CLI loads the best checkpoint with its saved preprocessing and reports held-out BCE loss, precision, recall, F1, and a labeled confusion matrix. Metrics include checkpoint, manifest, dataset revision, and evaluation configuration provenance. The threshold is fixed (default 0.5); any threshold tuning must use validation data only. Synthetic tests and the [evaluation guide](docs/evaluation.md) cover the evaluation contract and smoke test.
 4. **Containerization and serving:** add an inference API and one Dockerfile with shared stages and two build targets: a training/evaluation image with separate batch commands, and a serving image with a persistent prediction API and health checks. Both images use the same Python package for model definitions, preprocessing, and checkpoint loading.
 5. **GitHub Actions:** run synthetic CPU checks and verify both container images build and pass smoke tests.
 6. **First AWS training job:** publish the training/evaluation image to ECR, store selected data and model artifacts in S3, and run a small CPU job through SageMaker Training. Configure IAM permissions, CloudWatch logs, and SageMaker-compatible entry points and input/output paths.
@@ -64,7 +66,7 @@ evaluation are separate jobs that exchange artifacts and metrics; serving loads
 the selected model for inference. Adapt the serving entry point and endpoints to
 SageMaker's hosting contract when adding AWS deployment.
 
-Milestones 3–7 remain planned; evaluation is the next implementation task.
+Milestones 4–7 remain planned; containerization and serving are next.
 
 ## Local development checks
 
@@ -72,7 +74,7 @@ Use **Python 3.12**. The manifest builder itself uses only the
 standard library; image loading and training add Pillow, NumPy, and PyTorch.
 Runtime and transitive dependencies are pinned in `requirements.txt`; development
 tools are pinned in `requirements-dev.txt`. Linux selects the PyTorch CPU wheel;
-macOS uses its standard wheel, with all training explicitly on CPU. Setup installs
+macOS uses its standard wheel, with all training and evaluation explicitly on CPU. Setup installs
 the package in editable mode into a reusable, gitignored `.venv`:
 
 ```sh
@@ -156,3 +158,16 @@ See the **[training guide](docs/training.md)** for the architecture diagram,
 interfaces, retrieval details, resolution choices, tests, and exact smoke-test
 command. Each run writes configuration and metrics to `run.json` and the best
 validation checkpoint to `best.pt` in a new output directory.
+
+## Evaluation
+
+The CPU evaluator reuses `load_checkpoint` and its saved preprocessing, opens only
+the requested `test` (default) or `validation` split, and computes sample-mean BCE,
+positive-class precision, recall, F1, and a confusion matrix. It verifies the
+manifest and metadata hashes against the training checkpoint to preserve the
+original split assignments. A new output directory receives `metrics.json` with
+resolved configuration and artifact provenance.
+
+See the **[evaluation guide](docs/evaluation.md)** for the smoke-test command,
+metric definitions, and validation-only threshold policy. The CLI performs no
+threshold search; freeze any validation-chosen threshold before assessing test.

@@ -1,4 +1,4 @@
-"""Manifest loading and the single, deterministic train/validation preprocessing path."""
+"""Manifest loading and shared deterministic training/evaluation preprocessing."""
 
 import csv
 import hashlib
@@ -80,7 +80,7 @@ class PresenceDataset(Dataset[tuple[Tensor, Tensor]]):
     """Keep the manifest order and assignments; return [1,H,W], float32 [1].
 
     There is no augmentation or split generation here. The same Preprocessing
-    object is used for training and validation. Images load lazily, so constructing
+    object is used for training and evaluation. Images load lazily, so constructing
     a training dataset never opens any validation/test image.
     """
 

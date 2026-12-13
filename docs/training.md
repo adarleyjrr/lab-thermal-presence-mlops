@@ -192,6 +192,7 @@ in eval mode, preprocessing, and checkpoint metadata. Keep the same backbone
 implementation and head module available when loading. Checkpoints are for
 reconstruction/inference here; exact interrupted-run resume is not implemented.
 
-The smoke test verifies integration with the included `PresenceHead`. Model-quality
-claims require evaluation on a larger held-out dataset; evaluation and serving
-remain planned work.
+The smoke test verifies integration with the included `PresenceHead`. Continue
+with the [evaluation guide](evaluation.md) to assess `best.pt` on the held-out
+test split. Model-quality claims require a larger, representative held-out dataset;
+serving remains planned work.
