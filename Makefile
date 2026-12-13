@@ -1,7 +1,7 @@
 PYTHON := .venv/bin/python
 RUFF := .venv/bin/ruff
 
-.PHONY: setup check format
+.PHONY: setup check format images container-smoke
 
 setup:
 	python3 -m venv .venv
@@ -17,3 +17,10 @@ check:
 format:
 	$(RUFF) check --fix .
 	$(RUFF) format .
+
+images:
+	docker build --target training -t thermal-presence:training .
+	docker build --target serving -t thermal-presence:serving .
+
+container-smoke: images
+	$(PYTHON) -m tests.container_smoke

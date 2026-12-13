@@ -2,3 +2,6 @@
 ruff==0.17.6
 basedpyright==1.40.2
 nodejs-wheel-binaries==24.19.0
+httpx2==2.18.1
+httpcore2==2.18.1
+truststore==0.10.5

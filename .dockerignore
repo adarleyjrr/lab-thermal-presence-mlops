@@ -1,0 +1,11 @@
+# Only package/build inputs enter the context; exclude data, checkpoints and secrets.
+*
+!Dockerfile
+!.dockerignore
+!pyproject.toml
+!requirements.txt
+!src/
+!src/**
+**/__pycache__/
+**/*.pyc
+**/*.egg-info/

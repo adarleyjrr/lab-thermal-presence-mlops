@@ -194,5 +194,6 @@ reconstruction/inference here; exact interrupted-run resume is not implemented.
 
 The smoke test verifies integration with the included `PresenceHead`. Continue
 with the [evaluation guide](evaluation.md) to assess `best.pt` on the held-out
-test split. Model-quality claims require a larger, representative held-out dataset;
-serving remains planned work.
+test split. Model-quality claims require a larger, representative held-out dataset.
+The [serving and containers guide](serving.md) covers persistent inference and
+the shared Dockerfile's separate batch and serving targets.

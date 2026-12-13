@@ -2,13 +2,15 @@
 
 A PyTorch MLOps project for binary person presence detection in thermal frames: predict whether a frame contains a person. It includes reproducible LTDv2 subset preparation, selective image retrieval, and CPU training and evaluation with run provenance and validation-selected checkpoints.
 
-The workflow is **prepare data → train → evaluate → serve**. Data preparation, training, and evaluation are implemented; serving remains planned work. The local 60-frame subset is for pipeline smoke testing, not a model-quality benchmark.
+The workflow is **prepare data → train → evaluate → serve**. Data preparation, training, evaluation, and persistent CPU serving are implemented, with separate training/evaluation and serving container targets. The local 60-frame subset is for pipeline smoke testing, not a model-quality benchmark.
 
 ## Repository structure
 
 ```text
 thermal-presence-mlops/
 ├── .gitignore
+├── .dockerignore
+├── Dockerfile
 ├── AGENTS.md
 ├── README.md
 ├── pyproject.toml
@@ -17,6 +19,7 @@ thermal-presence-mlops/
 ├── Makefile
 ├── docs/
 │   ├── evaluation.md
+│   ├── serving.md
 │   └── training.md
 ├── configs/
 │   └── .gitkeep
@@ -33,11 +36,13 @@ thermal-presence-mlops/
 │       ├── serve.py
 │       └── train.py
 └── tests/
+    ├── container_smoke.py
     ├── support.py
     ├── test_data.py
     ├── test_dataset.py
     ├── test_evaluation.py
     ├── test_retrieve.py
+    ├── test_serving.py
     ├── test_training.py
     └── test_training_pipeline.py
 ```
@@ -56,7 +61,7 @@ thermal-presence-mlops/
 1. **Data preparation — complete:** pinned LTDv2 revision, binary presence labels with explicit annotation-completeness handling, deterministic group-disjoint splits, provenance metadata, synthetic CPU tests, and a local 60-frame manifest. All 60 selected images have now been retrieved and verified.
 2. **Training — implemented:** a two-stage CNN, presence classification head, binary cross-entropy training step, shared preprocessing, seeded CPU CLI, run metadata, validation selection, and checkpoint loading. Synthetic tests cover model contracts and training orchestration; the [training guide](docs/training.md) includes the real-data smoke-test command.
 3. **Evaluation — implemented:** CPU CLI loads the best checkpoint with its saved preprocessing and reports held-out BCE loss, precision, recall, F1, and a labeled confusion matrix. Metrics include checkpoint, manifest, dataset revision, and evaluation configuration provenance. The threshold is fixed (default 0.5); any threshold tuning must use validation data only. Synthetic tests and the [evaluation guide](docs/evaluation.md) cover the evaluation contract and smoke test.
-4. **Containerization and serving:** add an inference API and one Dockerfile with shared stages and two build targets: a training/evaluation image with separate batch commands, and a serving image with a persistent prediction API and health checks. Both images use the same Python package for model definitions, preprocessing, and checkpoint loading.
+4. **Containerization and serving — implemented:** persistent FastAPI/Uvicorn CPU inference with prediction and readiness endpoints; one Dockerfile with shared dependency/package/runtime stages and `training` and `serving` targets. Training and evaluation remain separate batch commands. Both images install the same package and reuse model definitions, saved preprocessing, and checkpoint loading. Synthetic API tests and an end-to-end container smoke test cover the artifact handoff. See the [serving and containers guide](docs/serving.md).
 5. **GitHub Actions:** run synthetic CPU checks and verify both container images build and pass smoke tests.
 6. **First AWS training job:** publish the training/evaluation image to ECR, store selected data and model artifacts in S3, and run a small CPU job through SageMaker Training. Configure IAM permissions, CloudWatch logs, and SageMaker-compatible entry points and input/output paths.
 7. **Automated ML pipeline:** use SageMaker Pipelines to connect training, evaluation through SageMaker Processing using the training/evaluation image, a quality gate, and model registration. Then deploy with the serving image and add monitoring. Use validation metrics for model selection and promotion decisions; reserve the test split for held-out assessment.
@@ -66,12 +71,13 @@ evaluation are separate jobs that exchange artifacts and metrics; serving loads
 the selected model for inference. Adapt the serving entry point and endpoints to
 SageMaker's hosting contract when adding AWS deployment.
 
-Milestones 4–7 remain planned; containerization and serving are next.
+Milestones 5–7 remain planned; GitHub Actions is next.
 
 ## Local development checks
 
 Use **Python 3.12**. The manifest builder itself uses only the
-standard library; image loading and training add Pillow, NumPy, and PyTorch.
+standard library; image loading and training add Pillow, NumPy, and PyTorch;
+serving adds FastAPI and Uvicorn.
 Runtime and transitive dependencies are pinned in `requirements.txt`; development
 tools are pinned in `requirements-dev.txt`. Linux selects the PyTorch CPU wheel;
 macOS uses its standard wheel, with all training and evaluation explicitly on CPU. Setup installs
@@ -171,3 +177,21 @@ resolved configuration and artifact provenance.
 See the **[evaluation guide](docs/evaluation.md)** for the smoke-test command,
 metric definitions, and validation-only threshold policy. The CLI performs no
 threshold search; freeze any validation-chosen threshold before assessing test.
+
+## Containerization and serving
+
+`thermal-serve` loads a trusted checkpoint once at startup, warms up the model,
+and exposes `GET /health` and `POST /predict` on port 8080. Predictions accept
+raw PNG/JPEG bytes and return a presence probability, binary label, and fixed
+threshold. Inference uses the saved preprocessing, CPU eval mode, and no gradients.
+
+```sh
+make images           # build thermal-presence:training and thermal-presence:serving
+make container-smoke  # build and exercise both images with synthetic CPU fixtures
+```
+
+Docker must be running. The image builds download dependencies; smoke tests need
+no real data, GPU, or pretrained weights. `make check` remains Docker-independent.
+See the **[serving and containers guide](docs/serving.md)** for local API usage,
+separate container training/evaluation commands, checkpoint mounts, curl requests,
+health checks, and smoke-test details.
