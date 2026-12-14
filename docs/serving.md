@@ -72,8 +72,10 @@ docker build --target serving -t thermal-presence:serving .
 # Equivalent: make images
 ```
 
-The single [Dockerfile](../Dockerfile) has shared `dependencies`, `package`, and
-`runtime` stages. It uses Python 3.12 on Debian Bookworm, pinned Python dependencies
+The single [Dockerfile](../Dockerfile) has shared `package` and `runtime` stages.
+The `package` stage installs dependencies before copying and installing the application,
+so source-only changes reuse the cached dependency installation. It uses Python 3.12
+on Debian Bookworm, pinned Python dependencies
 and the Linux CPU PyTorch wheel, and installs the same package into both targets.
 The second build reuses cached shared stages. The base Python tag receives upstream
 updates; these builds are not claimed to be bit-for-bit reproducible.

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM python:3.12-slim-bookworm AS dependencies
+FROM python:3.12-slim-bookworm AS package
 ENV VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
@@ -9,7 +9,6 @@ RUN python -m venv /opt/venv
 COPY requirements.txt /build/requirements.txt
 RUN pip install --no-cache-dir -r /build/requirements.txt
 
-FROM dependencies AS package
 WORKDIR /build
 COPY pyproject.toml ./
 COPY src/ ./src/
