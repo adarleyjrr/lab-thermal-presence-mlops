@@ -177,7 +177,7 @@ def run_training(
     return run
 
 
-def main() -> None:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--image-root", type=Path, required=True)
@@ -192,7 +192,7 @@ def main() -> None:
     parser.add_argument(
         "--head", default=ModelConfig().head, help="module:PresenceHead import path"
     )
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     run_training(
         TrainConfig(
             args.manifest,

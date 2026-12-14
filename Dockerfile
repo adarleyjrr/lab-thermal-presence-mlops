@@ -29,6 +29,10 @@ FROM runtime AS training
 # Override the command with thermal-train or thermal-evaluate and their arguments.
 CMD ["thermal-train", "--help"]
 
+FROM training AS sagemaker
+USER root
+RUN ln -s /opt/venv/bin/thermal-sagemaker-train /usr/local/bin/train
+
 FROM runtime AS serving
 EXPOSE 8080
 HEALTHCHECK --interval=10s --timeout=3s --start-period=30s --retries=3 \

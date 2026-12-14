@@ -64,10 +64,11 @@ curl --fail-with-body http://127.0.0.1:8080/predict \
 The probability depends on the checkpoint. This is a transport/inference smoke
 test, not a model-quality assessment. Stop the local server with Ctrl-C.
 
-## Build both images
+## Build the images
 
 ```sh
 docker build --target training -t thermal-presence:training .
+docker build --target sagemaker -t thermal-presence:sagemaker .
 docker build --target serving -t thermal-presence:serving .
 # Equivalent: make images
 ```
@@ -76,12 +77,14 @@ The single [Dockerfile](../Dockerfile) has shared `package` and `runtime` stages
 The `package` stage installs dependencies before copying and installing the application,
 so source-only changes reuse the cached dependency installation. It uses Python 3.12
 on Debian Bookworm, pinned Python dependencies
-and the Linux CPU PyTorch wheel, and installs the same package into both targets.
-The second build reuses cached shared stages. The base Python tag receives upstream
+and the Linux CPU PyTorch wheel, and installs the same package into all targets.
+Subsequent builds reuse cached shared stages. The base Python tag receives upstream
 updates; these builds are not claimed to be bit-for-bit reproducible.
 
-Final images run as UID/GID `10001:10001`, with no development dependencies, tests,
-editable install, dataset, or baked-in model. The allowlisted `.dockerignore`
+Local training and serving run as UID/GID `10001:10001`. Only the
+[SageMaker training variant](aws-training.md) runs as root for managed mounts.
+No image includes development dependencies, tests, an editable install, a
+dataset, or a baked-in model. The allowlisted `.dockerignore`
 keeps local data, run artifacts, `.venv`, Git files, and environment files out of
 the build context. Build for the Docker engine's native architecture by default;
 cross-platform deployment requires building and smoke-testing that platform too.
@@ -156,8 +159,10 @@ lifecycle, warmup/readiness, saved preprocessing and direct-model prediction
 parity, threshold ties and overrides, eval/no-gradient behavior, unchanged weights
 and checkpoint bytes, invalid startup and request handling, and byte/pixel limits.
 
-`make container-smoke` builds both images and runs
-[tests/container_smoke.py](../tests/container_smoke.py). It creates six tiny images
+`make container-smoke` builds all three images and runs
+[tests/container_smoke.py](../tests/container_smoke.py). It checks the SageMaker
+`train` command with a read-only input tree, no network or test images, and
+reloads the managed model and run outputs. It separately creates six tiny images
 and a group-disjoint manifest in a temporary directory, trains for one epoch in
 the training image, evaluates that checkpoint in a separate container, and mounts
 it read-only into the serving image. It checks both installed packages and CPU

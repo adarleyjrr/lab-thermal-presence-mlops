@@ -19,14 +19,16 @@ thermal-presence-mlops/
 ├── requirements-dev.txt
 ├── Makefile
 ├── docs/
+│   ├── aws-training.md
 │   ├── evaluation.md
 │   ├── serving.md
 │   └── training.md
 ├── configs/
-│   └── .gitkeep
+│   └── aws-training.yaml
 ├── src/
 │   └── thermal_presence/
 │       ├── __init__.py
+│       ├── aws_job.py
 │       ├── data.py
 │       ├── dataset.py
 │       ├── retrieve.py
@@ -34,11 +36,13 @@ thermal-presence-mlops/
 │       ├── evaluate.py
 │       ├── model.py
 │       ├── presence_head.py
+│       ├── sagemaker.py
 │       ├── serve.py
 │       └── train.py
 └── tests/
     ├── container_smoke.py
     ├── support.py
+    ├── test_aws_training.py
     ├── test_data.py
     ├── test_dataset.py
     ├── test_evaluation.py
@@ -63,16 +67,16 @@ thermal-presence-mlops/
 2. **Training — implemented:** a two-stage CNN, presence classification head, binary cross-entropy training step, shared preprocessing, seeded CPU CLI, run metadata, validation selection, and checkpoint loading. Synthetic tests cover model contracts and training orchestration; the [training guide](docs/training.md) includes the real-data smoke-test command.
 3. **Evaluation — implemented:** CPU CLI loads the best checkpoint with its saved preprocessing and reports held-out BCE loss, precision, recall, F1, and a labeled confusion matrix. Metrics include checkpoint, manifest, dataset revision, and evaluation configuration provenance. The threshold is fixed (default 0.5); any threshold tuning must use validation data only. Synthetic tests and the [evaluation guide](docs/evaluation.md) cover the evaluation contract and smoke test.
 4. **Containerization and serving — implemented:** persistent FastAPI/Uvicorn CPU inference with prediction and readiness endpoints; one Dockerfile with shared package/runtime stages and `training` and `serving` targets. Training and evaluation remain separate batch commands. Both images install the same package and reuse model definitions, saved preprocessing, and checkpoint loading. Synthetic API tests and an end-to-end container smoke test cover the artifact handoff. See the [serving and containers guide](docs/serving.md).
-5. **GitHub Actions — implemented:** [CI](#continuous-integration) runs synthetic CPU checks, builds both container images, and tests the checkpoint handoff.
-6. **First AWS training job:** publish the training/evaluation image to ECR, store selected data and model artifacts in S3, and run a small CPU job through SageMaker Training. Configure IAM permissions, CloudWatch logs, and SageMaker-compatible entry points and input/output paths.
+5. **GitHub Actions — implemented:** [CI](#continuous-integration) runs synthetic CPU checks, builds the container images, and tests the checkpoint handoff.
+6. **First AWS training job — implemented locally, live run pending:** the [AWS training guide](docs/aws-training.md) covers private ECR and S3, IAM, a single-instance SageMaker CPU job, CloudWatch logs, and artifact retrieval. The SageMaker image extends the training/evaluation target. Publishing and submission are manual, not CI actions.
 7. **Automated ML pipeline:** use SageMaker Pipelines to connect training, evaluation through SageMaker Processing using the training/evaluation image, a quality gate, and model registration. Then deploy with the serving image and add monitoring. Use validation metrics for model selection and promotion decisions; reserve the test split for held-out assessment.
 
-The two images share code and build stages but run independently. Training and
+The images share code and build stages but run independently. Training and
 evaluation are separate jobs that exchange artifacts and metrics; serving loads
 the selected model for inference. Adapt the serving entry point and endpoints to
 SageMaker's hosting contract when adding AWS deployment.
 
-Milestones 6–7 remain planned; the first AWS training job is next.
+Verify the first managed run before starting Phase 7.
 
 ## Local development checks
 
@@ -117,13 +121,13 @@ make container-smoke
 ```
 
 The Ubuntu runner caches pip downloads using both requirements files.
-`make container-smoke` depends on `make images`, so it builds both targets before
-testing training, evaluation, and serving with a synthetic fixture and a freshly
+`make container-smoke` depends on `make images`, so it builds all three targets before
+testing the SageMaker file contract, local training, evaluation, and serving with a freshly
 trained checkpoint. No real dataset, pretrained weights, GPU, or registry login
 is required. Images stay on the runner and are not published.
 
 CI imports and exports the training build's intermediate layers through the
-GitHub Actions cache. The serving build reuses the same Buildx builder and
+GitHub Actions cache. The SageMaker and serving builds reuse the same Buildx builder and
 shared runtime layers without a second cache upload.
 
 ## LTDv2 dataset
@@ -207,8 +211,8 @@ raw PNG/JPEG bytes and return a presence probability, binary label, and fixed
 threshold. Inference uses the saved preprocessing, CPU eval mode, and no gradients.
 
 ```sh
-make images           # build thermal-presence:training and thermal-presence:serving
-make container-smoke  # build and exercise both images with synthetic CPU fixtures
+make images           # build training, sagemaker, and serving targets
+make container-smoke  # build and exercise all three with synthetic CPU fixtures
 ```
 
 Docker must be running. The image builds download dependencies; smoke tests need

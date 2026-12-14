@@ -15,6 +15,7 @@ dependencies = [
 [project.scripts]
 thermal-retrieve = "thermal_presence.retrieve:main"
 thermal-train = "thermal_presence.train:main"
+thermal-sagemaker-train = "thermal_presence.sagemaker:main"
 thermal-evaluate = "thermal_presence.evaluate:main"
 thermal-serve = "thermal_presence.serve:main"
 
