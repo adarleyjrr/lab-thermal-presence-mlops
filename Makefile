@@ -20,6 +20,7 @@ format:
 
 images:
 	docker build $(TRAINING_BUILD_FLAGS) --target training -t thermal-presence:training .
+	docker build --target sagemaker -t thermal-presence:sagemaker .
 	docker build --target serving -t thermal-presence:serving .
 
 container-smoke: images

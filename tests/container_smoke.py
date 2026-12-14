@@ -26,9 +26,41 @@ def docker(*args: str) -> str:
     ).stdout.strip()
 
 
-def smoke(training_image: str, serving_image: str) -> None:
+def smoke_sagemaker(image: str, root: Path) -> None:
+    print("SageMaker image: train command and managed artifact paths", flush=True)
+    channel = root / "input/data/training"
+    channel.mkdir(parents=True)
+    manifest = write_fixture(channel)
+    config = root / "input/config"
+    config.mkdir()
+    (config / "hyperparameters.json").write_text(json.dumps({"epochs": "1", "channels": "2"}))
+    container = docker(
+        "create",
+        "--network",
+        "none",
+        "--mount",
+        f"type=bind,src={root}/input,dst=/opt/ml/input,readonly",
+        image,
+        "train",
+    )
+    try:
+        logs = docker("start", "--attach", container)
+        assert '"validation_loss"' in logs
+        docker("cp", f"{container}:/opt/ml/model/best.pt", str(root / "best.pt"))
+        docker("cp", f"{container}:/opt/ml/output/data/run/run.json", str(root / "run.json"))
+        run = json.loads((root / "run.json").read_text())
+        _, _, checkpoint = load_checkpoint(root / "best.pt")
+        assert run["manifest_sha256"] == sha256_file(manifest)
+        assert run["model_config"]["channels"] == 2
+        assert checkpoint["epoch"] == run["best_epoch"] == len(run["metrics"]) == 1
+    finally:
+        docker("rm", "--force", container)
+
+
+def smoke(training_image: str, serving_image: str, sagemaker_image: str) -> None:
     with tempfile.TemporaryDirectory(prefix="thermal-smoke-") as directory:
         root = Path(directory)
+        smoke_sagemaker(sagemaker_image, root)
         data, outputs = root / "data", root / "outputs"
         data.mkdir()
         outputs.mkdir()
@@ -183,15 +215,16 @@ def smoke(training_image: str, serving_image: str) -> None:
             raise
         finally:
             subprocess.run(["docker", "rm", "--force", name], check=False, timeout=20)
-    print("Both images passed synthetic CPU smoke tests.", flush=True)
+    print("All images passed synthetic CPU smoke tests.", flush=True)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--training-image", default="thermal-presence:training")
     parser.add_argument("--serving-image", default="thermal-presence:serving")
+    parser.add_argument("--sagemaker-image", default="thermal-presence:sagemaker")
     args = parser.parse_args()
-    smoke(args.training_image, args.serving_image)
+    smoke(args.training_image, args.serving_image, args.sagemaker_image)
 
 
 if __name__ == "__main__":
