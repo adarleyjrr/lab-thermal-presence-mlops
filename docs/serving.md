@@ -166,4 +166,5 @@ temporary data and serving container on completion; built images remain availabl
 It needs no real images, pretrained weights, or GPU. The host `.venv` is used for
 fixtures and comparison; dependency/image downloads happen only during setup/build.
 
-GitHub Actions and the SageMaker hosting contract remain later roadmap phases.
+[GitHub Actions](../README.md#continuous-integration) runs the same smoke test.
+The SageMaker hosting contract remains a later roadmap phase.

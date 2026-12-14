@@ -19,7 +19,7 @@ format:
 	$(RUFF) format .
 
 images:
-	docker build --target training -t thermal-presence:training .
+	docker build $(TRAINING_BUILD_FLAGS) --target training -t thermal-presence:training .
 	docker build --target serving -t thermal-presence:serving .
 
 container-smoke: images

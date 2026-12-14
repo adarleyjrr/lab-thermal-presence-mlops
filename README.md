@@ -8,6 +8,7 @@ The workflow is **prepare data → train → evaluate → serve**. Data preparat
 
 ```text
 thermal-presence-mlops/
+├── .github/workflows/ci.yml
 ├── .gitignore
 ├── .dockerignore
 ├── Dockerfile
@@ -62,7 +63,7 @@ thermal-presence-mlops/
 2. **Training — implemented:** a two-stage CNN, presence classification head, binary cross-entropy training step, shared preprocessing, seeded CPU CLI, run metadata, validation selection, and checkpoint loading. Synthetic tests cover model contracts and training orchestration; the [training guide](docs/training.md) includes the real-data smoke-test command.
 3. **Evaluation — implemented:** CPU CLI loads the best checkpoint with its saved preprocessing and reports held-out BCE loss, precision, recall, F1, and a labeled confusion matrix. Metrics include checkpoint, manifest, dataset revision, and evaluation configuration provenance. The threshold is fixed (default 0.5); any threshold tuning must use validation data only. Synthetic tests and the [evaluation guide](docs/evaluation.md) cover the evaluation contract and smoke test.
 4. **Containerization and serving — implemented:** persistent FastAPI/Uvicorn CPU inference with prediction and readiness endpoints; one Dockerfile with shared dependency/package/runtime stages and `training` and `serving` targets. Training and evaluation remain separate batch commands. Both images install the same package and reuse model definitions, saved preprocessing, and checkpoint loading. Synthetic API tests and an end-to-end container smoke test cover the artifact handoff. See the [serving and containers guide](docs/serving.md).
-5. **GitHub Actions:** run synthetic CPU checks and verify both container images build and pass smoke tests.
+5. **GitHub Actions — implemented:** [CI](#continuous-integration) runs synthetic CPU checks, builds both container images, and tests the checkpoint handoff.
 6. **First AWS training job:** publish the training/evaluation image to ECR, store selected data and model artifacts in S3, and run a small CPU job through SageMaker Training. Configure IAM permissions, CloudWatch logs, and SageMaker-compatible entry points and input/output paths.
 7. **Automated ML pipeline:** use SageMaker Pipelines to connect training, evaluation through SageMaker Processing using the training/evaluation image, a quality gate, and model registration. Then deploy with the serving image and add monitoring. Use validation metrics for model selection and promotion decisions; reserve the test split for held-out assessment.
 
@@ -71,7 +72,7 @@ evaluation are separate jobs that exchange artifacts and metrics; serving loads
 the selected model for inference. Adapt the serving entry point and endpoints to
 SageMaker's hosting contract when adding AWS deployment.
 
-Milestones 5–7 remain planned; GitHub Actions is next.
+Milestones 6–7 remain planned; the first AWS training job is next.
 
 ## Local development checks
 
@@ -103,7 +104,27 @@ types; raw JSON input and heterogeneous metadata remain dynamically typed and
 are checked at runtime where used.
 
 Run `make check` before finishing each Python change, as required by `AGENTS.md`.
-This is a local gate; CI and branch-protection enforcement remain future work.
+
+## Continuous integration
+
+The [CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to
+`main`. To reproduce it locally with Python 3.12 and Docker running:
+
+```sh
+make setup
+make check
+make container-smoke
+```
+
+The Ubuntu runner caches pip downloads using both requirements files.
+`make container-smoke` depends on `make images`, so it builds both targets before
+testing training, evaluation, and serving with a synthetic fixture and a freshly
+trained checkpoint. No real dataset, pretrained weights, GPU, or registry login
+is required. Images stay on the runner and are not published.
+
+CI imports and exports the training build's intermediate layers through the
+GitHub Actions cache. The serving build reuses the same Buildx builder and
+shared runtime layers without a second cache upload.
 
 ## LTDv2 dataset
 
