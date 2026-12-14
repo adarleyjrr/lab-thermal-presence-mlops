@@ -107,7 +107,7 @@ Run `make check` before finishing each Python change, as required by `AGENTS.md`
 
 ## Continuous integration
 
-The [CI workflow](.github/workflows/ci.yml) runs on pull requests and pushes to
+The [CI workflow](.github/workflows/ci.yml) runs only on pull requests targeting
 `main`. To reproduce it locally with Python 3.12 and Docker running:
 
 ```sh
